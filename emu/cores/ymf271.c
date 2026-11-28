@@ -1425,7 +1425,7 @@ static void ymf271_update(void *info, UINT32 samples, DEV_SMPL** outputs)
 				t->fb_hist[0] = out;
 			}
 
-			if (!s->c_carrier || chip->groups[n % 12].muted)
+			if (!s->c_carrier || chip->groups[n / 4].muted)
 				continue;
 #ifdef YMF271_OPX_DEBUG
 			if (chip->solo_mask && !((chip->solo_mask >> (n % 12)) & 1))

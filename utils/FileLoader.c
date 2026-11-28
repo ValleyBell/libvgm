@@ -184,7 +184,7 @@ static UINT8 FileLoader_deof(void *context)
 
 static UINT32 FileLoader_ReadRaw(FILE_LOADER *loader, UINT8 *buffer, UINT32 numBytes)
 {
-	return fread(buffer, 0x01, numBytes, loader->hLoad.hFileRaw);
+	return (UINT32)fread(buffer, 0x01, numBytes, loader->hLoad.hFileRaw);
 }
 
 static UINT8 FileLoader_SeekRaw(FILE_LOADER *loader, UINT32 offset, UINT8 whence)
