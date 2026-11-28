@@ -201,31 +201,16 @@ value:   START, REC, MEMDAT, REPEAT, SPOFF, x,x,RESET   meaning:
 			v |= 0x20;		/*  YM2610 always uses external memory and doesn't even have memory flag bit. */
 		}
 
-		DELTAT->portstate = v & (0x80|0x40|0x20|0x10|0x01); /* start, rec, memory mode, repeat flag copy, reset(bit0) */
-
-		if( DELTAT->portstate&0x80 )/* START,REC,MEMDATA,REPEAT,SPOFF,--,--,RESET */
-		{
-			/* set PCM BUSY bit */
-			DELTAT->PCM_BSY = 1;
-
-			/* start ADPCM */
-			DELTAT->now_step = 0;
-			DELTAT->acc      = 0;
-			DELTAT->prev_acc = 0;
-			DELTAT->adpcml   = 0;
-			DELTAT->adpcmd   = YM_DELTAT_DELTA_DEF;
-			DELTAT->now_data = 0;
-			if (DELTAT->start > DELTAT->end)
-			{
-				emu_logf(DELTAT->logger, DEVLOG_WARN, "DeltaT: Start: %06X, End: %06X, Limit %06X, MemMask %06X\n",
-					DELTAT->start, DELTAT->end, DELTAT->limit, DELTAT->memory_mask);
-			}
-		}
+		DELTAT->portstate &= ~(0x20|0x10);
+		DELTAT->portstate |= v & (0x20|0x10); /* memory mode, repeat flag */
 
 		if( DELTAT->portstate&0x20 ) /* do we access external memory? */
 		{
-			DELTAT->now_addr = DELTAT->start << 1;
-			DELTAT->memread = 2;	/* two dummy reads needed before accesing external memory via register $08*/
+			if( !(DELTAT->portstate & 0xC0))	/* only reset memory address when stopped or being started */
+			{
+				DELTAT->now_addr = DELTAT->start << 1;
+				DELTAT->memread = 2;	/* two dummy reads needed before accesing external memory via register $08*/
+			}
 
 			/* if yes, then let's check if ADPCM memory is mapped and big enough */
 			if(DELTAT->memory == NULL)
@@ -254,12 +239,47 @@ value:   START, REC, MEMDAT, REPEAT, SPOFF, x,x,RESET   meaning:
 			DELTAT->now_addr = 0;
 		}
 
-		if( DELTAT->portstate&0x01 )
+		if( v&0x80 )/* START,REC,MEMDATA,REPEAT,SPOFF,--,--,RESET */
+		{
+			/* set PCM BUSY bit */
+			DELTAT->PCM_BSY = 1;
+
+			/* Note that consecutive writes with bit 7 set do NOT restart the ADPCM stream. -Valley Bell */
+			if( !(DELTAT->portstate&0x80))
+			{
+				DELTAT->portstate |= 0x80;
+
+				if (DELTAT->start > DELTAT->end)
+				{
+					emu_logf(DELTAT->logger, DEVLOG_WARN, "DeltaT: Start: %06X, End: %06X, Limit %06X, MemMask %06X\n",
+						DELTAT->start, DELTAT->end, DELTAT->limit, DELTAT->memory_mask);
+				}
+			}
+		}
+		else
+		{
+			DELTAT->portstate &= ~0x80;
+		}
+
+		// REC flag
+		DELTAT->portstate &= ~0x40;
+		DELTAT->portstate |= (v & 0x40);
+
+		if( v&0x01 )
 		{
 			DELTAT->portstate = 0x00;
 
 			/* clear PCM BUSY bit (in status register) */
 			DELTAT->PCM_BSY = 0;
+			DELTAT->now_addr = 0;
+
+			/* reset ADPCM */
+			DELTAT->now_step = 0;
+			DELTAT->acc      = 0;
+			DELTAT->prev_acc = 0;
+			DELTAT->adpcml   = 0;
+			DELTAT->adpcmd   = YM_DELTAT_DELTA_DEF;
+			DELTAT->now_data = 0;
 
 			/* set BRDY flag */
 			if (DELTAT->status_set_handler != NULL && DELTAT->status_change_BRDY_bit)
@@ -509,7 +529,6 @@ INLINE void YM_DELTAT_synthesis_from_external_memory(YM_DELTAT *DELTAT)
 					/* clear PCM BUSY bit (reflected in status register) */
 					DELTAT->PCM_BSY = 0;
 
-					DELTAT->portstate = 0;
 					DELTAT->adpcml = 0;
 					DELTAT->prev_acc = 0;
 					return;
@@ -622,6 +641,8 @@ INLINE void YM_DELTAT_synthesis_from_CPU_memory(YM_DELTAT *DELTAT)
 /* ADPCM B (Delta-T control type) */
 void YM_DELTAT_ADPCM_CALC(YM_DELTAT *DELTAT)
 {
+	if (!DELTAT->PCM_BSY)
+		return;
 
 /*
 some examples:
