@@ -218,15 +218,21 @@ static void compute_tables(void) {
 
 INLINE UINT32 get_prescaler(msm5205_state *info) {
     if (info->is_msm6585) {
-        // prescalers: 160, 80, 40, 20
-        return (info->prescaler & PIN_S1) ? 
-            ((info->prescaler & PIN_S2) ? 20 : 80) : 
-            ((info->prescaler & PIN_S2) ? 40 : 160);
+        // MSM6585 prescalers according to manual:
+        //	S1 = L, S2 = L: clock / 160
+        //	S1 = H, S2 = L: clock / 80
+        //	S1 = L, S2 = H: clock / 40
+        //	S1 = H, S2 = H: clock / 20
+        static const UINT32 msm6585_prescalers[0x04] = {160, 80, 40, 20};
+        return msm6585_prescalers[info->prescaler & 0x03];
     } else {
-        // prescalers: 96, 64, 48, 1
-        return (info->prescaler & PIN_S1) ? 
-            ((info->prescaler & PIN_S2) ? 1/* Slave mode */ : 64) : 
-            ((info->prescaler & PIN_S2) ? 48 : 96);
+        // MSM5205 prescalers according to manual:
+        //	S1 = L, S2 = L: clock / 96
+        //	S1 = L, S2 = H: clock / 64
+        //	S1 = H, S2 = L: clock / 48
+        //	S1 = H, S2 = H: prohibited
+        static const UINT32 msm5205_prescalers[0x04] = {96, 48, 64, 1/* Slave mode */};
+        return msm5205_prescalers[info->prescaler & 0x03];
     }
 }
 
