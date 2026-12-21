@@ -410,7 +410,8 @@ static void msm5205_write(void *chip, UINT8 offset, UINT8 data) {
 // ========== Configuration ==========
 static UINT32 msm5205_get_rate(void *chip) {
     msm5205_state *info = (msm5205_state*)chip;
-    return info->master_clock / get_prescaler(info);
+    UINT32 div = get_prescaler(info);
+    return (info->master_clock + div - 1) / div;	// round up to prevent FIFO overflows
 }
 
 static void msm5205_set_clock(void *chip, UINT32 clock) {

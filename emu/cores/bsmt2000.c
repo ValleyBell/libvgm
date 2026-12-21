@@ -380,8 +380,10 @@ static void bsmt2000_write_data(void *info, UINT8 address, UINT16 data) {
     if (address < 0x6d) {
         int voice_index;
         int regindex = BSMT2000_REG_TOTAL - 1;
-        while (address < regmap[chip->mode][regindex])
+        while (regindex >= 0 && address < regmap[chip->mode][regindex])
             --regindex;
+        if (regindex < 0)
+            return;
 
         voice_index = address - regmap[chip->mode][regindex];
         if (voice_index >= chip->voices)
