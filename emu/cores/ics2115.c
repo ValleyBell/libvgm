@@ -545,7 +545,7 @@ static int update_oscillator(ics2115_voice *voice)
 {
 	int ret;
 	ret = 0;
-	if (playing(voice))
+	if (!playing(voice))
 		return ret;
 	if (voice->osc_conf.bitflags.invert)
 	{
