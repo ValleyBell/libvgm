@@ -161,8 +161,8 @@ typedef struct {
 	union {
 		struct {
 			UINT8 ulaw       : 1;   // compressed sample format
-			UINT8 stop       : 1;   // stops wave + vol envelope
-			UINT8 eightbit   : 1;   // 8 bit sample format
+			UINT8 sixteenbit : 1;   // 16-bit sample format (ignored for u-law)
+			UINT8            : 1;   // unused
 			UINT8 loop       : 1;   // loop enable
 			UINT8 loop_bidir : 1;   // bi-directional loop enable
 			UINT8 irq        : 1;   // enable IRQ generation
@@ -390,7 +390,7 @@ static void device_reset_ics2115(void *info)
 		v->osc.acc = 0;
 		v->osc.start = 0;
 		v->osc.end = 0;
-		v->osc_ctrl.value = 0;
+		v->osc_ctrl.value = 2;
 		v->osc.saddr = 0;
 		v->vol.acc = 0;
 		v->vol.incr = 0;
@@ -500,9 +500,6 @@ static int update_volume_envelope(ics2115_voice *voice)
 		ret = 1;
 	}
 
-	if (voice->osc_conf.bitflags.eightbit)
-		return ret;
-
 	if (voice->vol_ctrl.bitflags.loop)
 	{
 		if (bc)
@@ -548,7 +545,7 @@ static int update_oscillator(ics2115_voice *voice)
 {
 	int ret;
 	ret = 0;
-	if (voice->osc_conf.bitflags.stop)
+	if (playing(voice))
 		return ret;
 	if (voice->osc_conf.bitflags.invert)
 	{
@@ -589,7 +586,6 @@ static int update_oscillator(ics2115_voice *voice)
 	else
 	{
 		voice->osc_ctrl.bitflags.done = true;
-		voice->osc_conf.bitflags.stop = true;
 		if (!voice->osc_conf.bitflags.invert)
 			voice->osc.acc = voice->osc.end;
 		else
@@ -621,7 +617,7 @@ static INT32 get_sample(ics2115_state *chip, ics2115_voice *voice)
 		sample1 = chip->ulaw[read_sample(chip, voice, curaddr)];
 		sample2 = chip->ulaw[read_sample(chip, voice, curaddr + 1)];
 	}
-	else if (voice->osc_conf.bitflags.eightbit)
+	else if (!voice->osc_conf.bitflags.sixteenbit)
 	{
 		sample1 = ((INT8)read_sample(chip, voice, curaddr)) << 8;
 		sample2 = ((INT8)read_sample(chip, voice, curaddr + 1)) << 8;
@@ -648,7 +644,7 @@ static INT32 get_sample(ics2115_state *chip, ics2115_voice *voice)
 
 static bool playing(ics2115_voice *voice)
 {
-	return (voice->osc_ctrl.value == 0) && !(voice->osc_conf.bitflags.stop);
+	return !voice->osc_ctrl.bitflags.done && !voice->osc_ctrl.bitflags.stop;
 }
 
 static UINT8 fill_output(ics2115_state *chip, ics2115_voice *voice, UINT32 samples, INT32 *loutput, INT32 *routput)
@@ -743,7 +739,7 @@ static void ics2115_update(void *param, UINT32 samples, DEV_SMPL **outputs)
 			irq_invalid = 1;
 
 #ifdef ICS2115_DEBUG
-		if (voice->playing())
+		if (playing(voice))
 		{
 			logerror("%d", osc);
 			if (voice->osc_conf.bitflags.invert)
@@ -1106,11 +1102,10 @@ static void reg_write(ics2115_state *chip, UINT16 data, UINT16 mem_mask)
 #ifdef ICS2115_ISOLATE
 					if (chip->osc_select == ICS2115_ISOLATE)
 #endif
-					if (!voice->osc_conf.bitflags.stop || !voice->vol_ctrl.bitflags.stop)
+					if (!voice->vol_ctrl.bitflags.stop)
 						logerror("[%02d STOP]\n", chip->osc_select);
 #endif
 					//try to key it off as well!
-					voice->osc_conf.bitflags.stop = true;
 					voice->vol_ctrl.bitflags.stop = true;
 				}
 #ifdef ICS2115_DEBUG
