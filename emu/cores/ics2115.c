@@ -447,6 +447,11 @@ static void recalc_irq(ics2115_state *chip)
 		chip->irq_func(chip->irq_param, irq);
 }
 
+static bool playing(ics2115_voice *voice)
+{
+	return !voice->osc_ctrl.bitflags.done && !voice->osc_ctrl.bitflags.stop;
+}
+
 /*
 	Using next-state logic from column 126 of patent 5809466.
 	VOL(L) = vol.acc
@@ -640,11 +645,6 @@ static INT32 get_sample(ics2115_state *chip, ics2115_voice *voice)
 
 	//return sample1;
 	return (((INT32)sample1 << 9) + diff * fract) >> 9;
-}
-
-static bool playing(ics2115_voice *voice)
-{
-	return !voice->osc_ctrl.bitflags.done && !voice->osc_ctrl.bitflags.stop;
 }
 
 static UINT8 fill_output(ics2115_state *chip, ics2115_voice *voice, UINT32 samples, INT32 *loutput, INT32 *routput)
